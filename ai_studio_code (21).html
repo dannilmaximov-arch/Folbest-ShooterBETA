@@ -1,0 +1,572 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Folbest Shooter Mobile</title>
+    <style>
+        body {
+            margin: 0;
+            padding: 0;
+            background-color: #111;
+            color: #fff;
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            overflow: hidden;
+            user-select: none;
+            touch-action: none;
+        }
+
+        #game-container {
+            position: relative;
+            width: 100vw;
+            height: 100vh;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            background-color: #000;
+        }
+
+        canvas {
+            display: block;
+            background-color: #1a1a1a;
+            max-width: 100%;
+            max-height: 100%;
+            touch-action: none;
+        }
+
+        .overlay {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background: rgba(15, 15, 15, 0.9);
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            z-index: 10;
+        }
+
+        .hidden { display: none !important; }
+
+        h1 {
+            font-size: 2rem;
+            margin-bottom: 10px;
+            color: #e0e0e0;
+            text-align: center;
+        }
+
+        .btn {
+            background-color: #333;
+            color: #fff;
+            border: 2px solid #555;
+            padding: 15px 30px;
+            font-size: 1.1rem;
+            cursor: pointer;
+            margin: 8px;
+            border-radius: 8px;
+            min-width: 180px;
+            text-align: center;
+        }
+
+        .shop-container {
+            display: flex;
+            gap: 10px;
+            margin: 15px 0;
+            flex-wrap: wrap;
+            justify-content: center;
+        }
+
+        .char-card {
+            background: #222;
+            border: 2px solid #444;
+            padding: 10px;
+            border-radius: 8px;
+            width: 140px;
+            text-align: center;
+        }
+
+        .char-card.selected { border-color: #4caf50; background: #1b351e; }
+
+        .coin-display { font-size: 1.2rem; color: #ffd700; margin-bottom: 10px; }
+
+        #hud {
+            position: absolute;
+            top: 10px;
+            left: 10px;
+            right: 10px;
+            display: flex;
+            justify-content: space-between;
+            pointer-events: none;
+            z-index: 5;
+            font-family: monospace;
+            font-size: 0.9rem;
+        }
+
+        .hud-panel { background: rgba(0, 0, 0, 0.6); padding: 5px 10px; border-radius: 4px; }
+
+        #health-bar-container { width: 120px; height: 12px; background: #444; border-radius: 3px; margin-top: 4px; }
+        #health-bar { width: 100%; height: 100%; background: #ff3333; }
+
+        .joystick-zone {
+            position: absolute;
+            bottom: 20px;
+            width: 120px;
+            height: 120px;
+            background: rgba(255, 255, 255, 0.1);
+            border-radius: 50%;
+            z-index: 8;
+            touch-action: none;
+        }
+        #move-zone { left: 20px; }
+        #shoot-zone { right: 20px; }
+        .joystick-stick {
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            width: 50px;
+            height: 50px;
+            background: rgba(255, 255, 255, 0.3);
+            border-radius: 50%;
+            transform: translate(-50%, -50%);
+            pointer-events: none;
+        }
+    </style>
+</head>
+<body>
+
+<div id="game-container">
+    <canvas id="gameCanvas" width="900" height="600"></canvas>
+
+    <div id="move-zone" class="joystick-zone hidden">
+        <div id="move-stick" class="joystick-stick"></div>
+    </div>
+    <div id="shoot-zone" class="joystick-zone hidden">
+        <div id="shoot-stick" class="joystick-stick"></div>
+    </div>
+
+    <div id="hud" class="hidden">
+        <div>
+            <div class="hud-panel">HP:</div>
+            <div id="health-bar-container">
+                <div id="health-bar"></div>
+            </div>
+        </div>
+        <div style="display: flex; flex-direction: column; align-items: flex-end;">
+            <div class="hud-panel">Цель: <span id="hud-kills" style="color: #ffd700;">0</span>/13</div>
+            <div class="hud-panel">$ <span id="hud-coins" style="color: #ffd700;">0</span></div>
+        </div>
+    </div>
+
+    <div id="menu-screen" class="overlay">
+        <h1>Folbest Shooter</h1>
+        <div class="coin-display">Монеты: <span class="total-coins">0</span></div>
+        <button class="btn" id="start-btn">Начать бой</button>
+        <button class="btn" id="shop-btn">Персонажи</button>
+    </div>
+
+    <div id="shop-screen" class="overlay hidden">
+        <h1>Выбор персонажа</h1>
+        <div class="coin-display">Монеты: <span class="total-coins">0</span></div>
+        <div class="shop-container">
+            <div id="card-fol" class="char-card">
+                <h3>Фол</h3>
+                <button class="btn" id="select-fol-btn" style="min-width:auto; padding:8px;">Выбрать</button>
+            </div>
+            <div id="card-zak" class="char-card">
+                <h3>Зак</h3>
+                <button class="btn" id="buy-zak-btn" style="min-width:auto; padding:8px;">120 мон.</button>
+            </div>
+        </div>
+        <button class="btn" id="back-to-menu-btn">Назад</button>
+    </div>
+
+    <div id="gameover-screen" class="overlay hidden">
+        <h1 id="end-title">Конец боя</h1>
+        <p id="final-score-label">Очки: <span id="final-score">0</span></p>
+        <p>Монеты: <span id="collected-coins">0</span></p>
+        <button class="btn" id="restart-btn">Снова</button>
+        <button class="btn" id="to-menu-from-go-btn">В меню</button>
+    </div>
+</div>
+
+<script>
+    const canvas = document.getElementById('gameCanvas');
+    const ctx = canvas.getContext('2d');
+
+    const STATE_MENU = 'menu';
+    const STATE_SHOP = 'shop';
+    const STATE_PLAYING = 'playing';
+    const STATE_GAMEOVER = 'gameover';
+    let gameState = STATE_MENU;
+
+    let saveStorage = { coins: 0, unlockedZak: false, selectedChar: 'fol' };
+    function loadSave() {
+        const saved = localStorage.getItem('folbest_shooter_save');
+        if (saved) saveStorage = JSON.parse(saved);
+        updateUI();
+    }
+    function saveGame() {
+        localStorage.setItem('folbest_shooter_save', JSON.stringify(saveStorage));
+        updateUI();
+    }
+
+    function updateUI() {
+        document.querySelectorAll('.total-coins').forEach(el => el.textContent = saveStorage.coins);
+        document.getElementById('card-fol').className = saveStorage.selectedChar === 'fol' ? 'char-card selected' : 'char-card';
+        document.getElementById('card-zak').className = saveStorage.selectedChar === 'zak' ? 'char-card selected' : 'char-card';
+        document.getElementById('buy-zak-btn').textContent = saveStorage.unlockedZak ? (saveStorage.selectedChar === 'zak' ? "Выбран" : "Выбрать") : "120 мон.";
+    }
+
+    let player, enemies, projectiles, particles, floatingTexts;
+    let score, sessionCoins, killsCount, isVictory, spawnTimer;
+    let camera = { x: 0, y: 0 };
+    let keys = {};
+    let mouse = { x: 0, y: 0, worldX: 0, worldY: 0, clicked: false };
+
+    let touchControl = {
+        move: { active: false, x: 0, y: 0, dx: 0, dy: 0 },
+        shoot: { active: false, x: 0, y: 0, dx: 0, dy: 0, angle: 0 }
+    };
+
+    const CHAR_STATS = {
+        fol: { color: '#3a86f0', speed: 4, maxHp: 100, type: 'ranged', damage: 15, cooldown: 15, radius: 18 },
+        zak: { color: '#f03a3a', speed: 4.5, maxHp: 140, type: 'melee', damage: 60, cooldown: 30, radius: 20, attackRange: 85 }
+    };
+
+    // ИСПРАВЛЕНИЕ: size изменен на radius, чтобы совпадать с логикой
+    const ENEMY_TYPES = [
+        { name: "Слайм", color: "#4caf50", hp: 30, speed: 1.5, radius: 15, damage: 10, exp: 10 },
+        { name: "Бегун", color: "#ffeb3b", hp: 15, speed: 3.2, radius: 12, damage: 5, exp: 15 },
+        { name: "Стрелок", color: "#9c27b0", hp: 40, speed: 1.2, radius: 16, damage: 15, exp: 20, behavior: "ranged" },
+        { name: "Мутант", color: "#00bcd4", hp: 250, speed: 0.8, radius: 30, damage: 30, exp: 100 }
+    ];
+
+    class Player {
+        constructor(charType) {
+            const stats = CHAR_STATS[charType];
+            Object.assign(this, stats);
+            this.x = 0; this.y = 0; this.hp = stats.maxHp;
+            this.cooldown = 0; this.angle = 0;
+            this.slashTimer = 0;
+        }
+
+        update() {
+            let dx = 0, dy = 0;
+
+            if (keys['w'] || keys['ArrowUp']) dy -= 1;
+            if (keys['s'] || keys['ArrowDown']) dy += 1;
+            if (keys['a'] || keys['ArrowLeft']) dx -= 1;
+            if (keys['d'] || keys['ArrowRight']) dx += 1;
+
+            if (touchControl.move.active) {
+                dx = touchControl.move.dx;
+                dy = touchControl.move.dy;
+            }
+
+            if (dx !== 0 || dy !== 0) {
+                const mag = Math.hypot(dx, dy);
+                this.x += (dx / mag) * this.speed;
+                this.y += (dy / mag) * this.speed;
+            }
+
+            if (touchControl.shoot.active) {
+                this.angle = touchControl.shoot.angle;
+                mouse.clicked = true;
+            } else if (!isMobile()) {
+                this.angle = Math.atan2(mouse.worldY - this.y, mouse.worldX - this.x);
+            } else {
+                mouse.clicked = false;
+            }
+
+            if (this.cooldown > 0) this.cooldown--;
+            if (this.slashTimer > 0) this.slashTimer--;
+
+            if (mouse.clicked && this.cooldown === 0) this.attack();
+        }
+
+        attack() {
+            this.cooldown = this.cooldown === 0 ? CHAR_STATS[saveStorage.selectedChar].cooldown : this.cooldown;
+            if (this.type === 'ranged') {
+                const vx = Math.cos(this.angle) * 10;
+                const vy = Math.sin(this.angle) * 10;
+                projectiles.push(new Projectile(this.x, this.y, vx, vy, this.damage, true));
+            } else {
+                this.slashTimer = 10;
+                enemies.forEach(e => {
+                    const d = Math.hypot(e.x - this.x, e.y - this.y);
+                    if (d < this.attackRange + e.radius) {
+                        let a = Math.atan2(e.y - this.y, e.x - this.x);
+                        let diff = Math.abs(this.angle - a);
+                        if (diff > Math.PI) diff = Math.PI * 2 - diff;
+                        if (diff < 1.2) e.takeDamage(this.damage);
+                    }
+                });
+            }
+        }
+
+        draw() {
+            ctx.save();
+            ctx.translate(this.x - camera.x, this.y - camera.y);
+            ctx.rotate(this.angle);
+            ctx.fillStyle = this.color;
+            ctx.beginPath(); ctx.arc(0, 0, this.radius, 0, Math.PI * 2); ctx.fill();
+            ctx.fillStyle = '#fff'; ctx.fillRect(0, -3, this.radius + 5, 6);
+            ctx.restore();
+
+            if (this.slashTimer > 0) {
+                ctx.beginPath();
+                ctx.strokeStyle = `rgba(255,255,255,${this.slashTimer / 10})`;
+                ctx.lineWidth = 4;
+                ctx.arc(this.x - camera.x, this.y - camera.y, this.attackRange, this.angle - 0.8, this.angle + 0.8);
+                ctx.stroke();
+            }
+        }
+    }
+
+    class Enemy {
+        constructor(x, y, typeIdx) {
+            const cfg = ENEMY_TYPES[typeIdx];
+            Object.assign(this, cfg);
+            this.x = x; this.y = y; this.hp = cfg.hp; this.maxHp = cfg.hp;
+            this.shootTimer = 0;
+        }
+        update() {
+            const dx = player.x - this.x, dy = player.y - this.y, dist = Math.hypot(dx, dy);
+            
+            // Если это стрелок, он останавливается поодаль и стреляет
+            if (this.behavior === "ranged") {
+                if (dist > 250) {
+                    this.x += (dx / dist) * this.speed;
+                    this.y += (dy / dist) * this.speed;
+                }
+                if (++this.shootTimer > 80) {
+                    this.shootTimer = 0;
+                    projectiles.push(new Projectile(this.x, this.y, (dx / dist) * 6, (dy / dist) * 6, this.damage, false));
+                }
+            } else {
+                if (dist > 0) {
+                    this.x += (dx / dist) * this.speed;
+                    this.y += (dy / dist) * this.speed;
+                }
+            }
+
+            if (dist < player.radius + this.radius) player.hp -= this.damage / 60;
+        }
+        takeDamage(amt) {
+            this.hp -= amt;
+            for (let i = 0; i < 3; i++) particles.push(new Particle(this.x, this.y, this.color));
+        }
+        draw() {
+            ctx.fillStyle = this.color;
+            ctx.beginPath(); ctx.arc(this.x - camera.x, this.y - camera.y, this.radius, 0, Math.PI * 2); ctx.fill();
+        }
+    }
+
+    class Projectile {
+        constructor(x, y, vx, vy, dmg, isP) {
+            this.x = x; this.y = y; this.vx = vx; this.vy = vy; this.damage = dmg; this.isPlayer = isP;
+            this.life = 100;
+        }
+        update() { this.x += this.vx; this.y += this.vy; this.life--; }
+        draw() {
+            ctx.fillStyle = this.isPlayer ? '#ffd700' : '#f0f';
+            ctx.beginPath(); ctx.arc(this.x - camera.x, this.y - camera.y, 5, 0, Math.PI * 2); ctx.fill();
+        }
+    }
+
+    class Particle {
+        constructor(x, y, c) {
+            this.x = x; this.y = y; this.color = c;
+            this.vx = (Math.random() - 0.5) * 6; this.vy = (Math.random() - 0.5) * 6;
+            this.life = 20;
+        }
+        update() { this.x += this.vx; this.y += this.vy; this.life--; }
+        draw() {
+            ctx.globalAlpha = this.life / 20;
+            ctx.fillStyle = this.color;
+            ctx.fillRect(this.x - camera.x, this.y - camera.y, 4, 4);
+            ctx.globalAlpha = 1;
+        }
+    }
+
+    function isMobile() { return /Android|iPhone|iPad|iPod/i.test(navigator.userAgent); }
+
+    function switchScreen(state) {
+        gameState = state;
+        document.getElementById('menu-screen').classList.toggle('hidden', state !== STATE_MENU);
+        document.getElementById('shop-screen').classList.toggle('hidden', state !== STATE_SHOP);
+        document.getElementById('gameover-screen').classList.toggle('hidden', state !== STATE_GAMEOVER);
+        document.getElementById('hud').classList.toggle('hidden', state !== STATE_PLAYING);
+        
+        const showControls = (state === STATE_PLAYING && isMobile());
+        document.getElementById('move-zone').classList.toggle('hidden', !showControls);
+        document.getElementById('shoot-zone').classList.toggle('hidden', !showControls);
+
+        if (state === STATE_GAMEOVER) {
+            document.getElementById('end-title').textContent = isVictory ? "Победа!" : "Поражение";
+            document.getElementById('final-score').textContent = score;
+            document.getElementById('collected-coins').textContent = isVictory ? sessionCoins : "0 (потеряно)";
+        }
+        updateUI();
+    }
+
+    function initGame() {
+        player = new Player(saveStorage.selectedChar);
+        enemies = []; projectiles = []; particles = []; floatingTexts = [];
+        score = 0; sessionCoins = 0; killsCount = 0; spawnTimer = 0;
+        switchScreen(STATE_PLAYING);
+    }
+
+    function gameLoop() {
+        requestAnimationFrame(gameLoop);
+        if (gameState !== STATE_PLAYING) return;
+
+        camera.x += (player.x - canvas.width / 2 - camera.x) * 0.1;
+        camera.y += (player.y - canvas.height / 2 - camera.y) * 0.1;
+        mouse.worldX = mouse.x + camera.x; mouse.worldY = mouse.y + camera.y;
+
+        ctx.fillStyle = '#1a1a1a'; ctx.fillRect(0, 0, canvas.width, canvas.height);
+        
+        ctx.strokeStyle = '#222'; ctx.lineWidth = 1;
+        for (let x = -camera.x % 50; x < canvas.width; x += 50) { ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, canvas.height); ctx.stroke(); }
+        for (let y = -camera.y % 50; y < canvas.height; y += 50) { ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(canvas.width, y); ctx.stroke(); }
+
+        player.update();
+        player.draw();
+
+        if (++spawnTimer > 80) {
+            spawnTimer = 0;
+            const a = Math.random() * Math.PI * 2;
+            enemies.push(new Enemy(player.x + Math.cos(a) * 500, player.y + Math.sin(a) * 500, Math.floor(Math.random() * ENEMY_TYPES.length)));
+        }
+
+        // ИСПРАВЛЕНИЕ: перебор циклом с конца решает проблему с пропаданием элементов массива при удалении 
+        for (let i = projectiles.length - 1; i >= 0; i--) {
+            let p = projectiles[i];
+            p.update(); 
+            p.draw();
+            if (p.isPlayer) {
+                for (let j = 0; j < enemies.length; j++) {
+                    let e = enemies[j];
+                    if (Math.hypot(p.x - e.x, p.y - e.y) < e.radius + 5) {
+                        e.takeDamage(p.damage); 
+                        p.life = 0;
+                        break;
+                    }
+                }
+            } else {
+                if (Math.hypot(p.x - player.x, p.y - player.y) < player.radius + 5) { 
+                    player.hp -= p.damage; 
+                    p.life = 0; 
+                }
+            }
+            if (p.life <= 0) projectiles.splice(i, 1);
+        }
+
+        for (let i = enemies.length - 1; i >= 0; i--) {
+            let e = enemies[i];
+            e.update(); 
+            e.draw();
+            if (e.hp <= 0) {
+                killsCount++; 
+                score += e.exp; 
+                sessionCoins += 10;
+                enemies.splice(i, 1);
+                if (killsCount >= 13) { 
+                    isVictory = true; 
+                    saveStorage.coins += sessionCoins; 
+                    saveGame(); 
+                    switchScreen(STATE_GAMEOVER); 
+                }
+            }
+        }
+
+        for (let i = particles.length - 1; i >= 0; i--) {
+            let p = particles[i];
+            p.update(); 
+            p.draw(); 
+            if (p.life <= 0) particles.splice(i, 1);
+        }
+
+        if (player.hp <= 0) { isVictory = false; switchScreen(STATE_GAMEOVER); }
+
+        document.getElementById('hud-kills').textContent = killsCount;
+        document.getElementById('hud-coins').textContent = sessionCoins;
+        document.getElementById('health-bar').style.width = (Math.max(0, player.hp) / player.maxHp * 100) + '%';
+    }
+
+    window.addEventListener('keydown', e => keys[e.key] = true);
+    window.addEventListener('keyup', e => keys[e.key] = false);
+    canvas.addEventListener('mousemove', e => {
+        const r = canvas.getBoundingClientRect();
+        mouse.x = (e.clientX - r.left) * (canvas.width / r.width);
+        mouse.y = (e.clientY - r.top) * (canvas.height / r.height);
+    });
+    canvas.addEventListener('mousedown', () => mouse.clicked = true);
+    window.addEventListener('mouseup', () => mouse.clicked = false);
+
+    function handleJoystick(e, zoneId, controlObj, stickId) {
+        const zone = document.getElementById(zoneId);
+        const stick = document.getElementById(stickId);
+        const rect = zone.getBoundingClientRect();
+        const centerX = rect.left + rect.width / 2;
+        const centerY = rect.top + rect.height / 2;
+        
+        const touch = Array.from(e.touches).find(t => 
+            zoneId === 'move-zone' ? t.clientX < window.innerWidth / 2 : t.clientX > window.innerWidth / 2
+        );
+
+        if (touch) {
+            controlObj.active = true;
+            let dx = touch.clientX - centerX;
+            let dy = touch.clientY - centerY;
+            const dist = Math.hypot(dx, dy);
+            const maxDist = rect.width / 2;
+
+            if (dist > maxDist) { dx *= maxDist / dist; dy *= maxDist / dist; }
+
+            controlObj.dx = dx / maxDist;
+            controlObj.dy = dy / maxDist;
+            controlObj.angle = Math.atan2(dy, dx);
+
+            stick.style.transform = `translate(calc(-50% + ${dx}px), calc(-50% + ${dy}px))`;
+        } else {
+            controlObj.active = false;
+            stick.style.transform = `translate(-50%, -50%)`;
+        }
+    }
+
+    const moveZone = document.getElementById('move-zone');
+    const shootZone = document.getElementById('shoot-zone');
+
+    const touchHandler = (e) => {
+        handleJoystick(e, 'move-zone', touchControl.move, 'move-stick');
+        handleJoystick(e, 'shoot-zone', touchControl.shoot, 'shoot-stick');
+    };
+
+    moveZone.addEventListener('touchstart', touchHandler);
+    moveZone.addEventListener('touchmove', touchHandler);
+    moveZone.addEventListener('touchend', touchHandler);
+    shootZone.addEventListener('touchstart', touchHandler);
+    shootZone.addEventListener('touchmove', touchHandler);
+    shootZone.addEventListener('touchend', touchHandler);
+
+    document.getElementById('start-btn').onclick = initGame;
+    document.getElementById('restart-btn').onclick = initGame;
+    document.getElementById('shop-btn').onclick = () => switchScreen(STATE_SHOP);
+    document.getElementById('back-to-menu-btn').onclick = () => switchScreen(STATE_MENU);
+    document.getElementById('to-menu-from-go-btn').onclick = () => switchScreen(STATE_MENU);
+    document.getElementById('select-fol-btn').onclick = () => { saveStorage.selectedChar = 'fol'; saveGame(); };
+    document.getElementById('buy-zak-btn').onclick = () => {
+        if (saveStorage.unlockedZak) saveStorage.selectedChar = 'zak';
+        else if (saveStorage.coins >= 120) { saveStorage.coins -= 120; saveStorage.unlockedZak = true; saveStorage.selectedChar = 'zak'; }
+        saveGame();
+    };
+
+    loadSave();
+    gameLoop();
+</script>
+</body>
+</html>
